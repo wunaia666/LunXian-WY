@@ -2,7 +2,7 @@
 {% block title %}登录 · 车辆往来管理系统{% endblock %}
 {% block body %}
 <h1>登录</h1>
-<p class="muted">用管理员分配的个人账号登录。</p>
+<p class="muted">管理员和成员都从这里登录。</p>
 <form method="post" class="simple">
   {% csrf_token %}
   {{ form.non_field_errors }}
@@ -12,4 +12,8 @@
   {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   <div class="actions"><button class="primary">登录</button></div>
 </form>
+<details>
+  <summary>忘记密码</summary>
+  <p class="muted">管理员在运行台账的电脑上双击「管理员重置密码」。成员请联系管理员重置。</p>
+</details>
 {% endblock %}

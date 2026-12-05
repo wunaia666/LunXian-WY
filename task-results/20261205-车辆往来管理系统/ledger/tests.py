@@ -131,6 +131,23 @@ class LedgerChecks(TestCase):
         no_results = self.client.get(reverse("audit"), {"q": "不存在的操作"})
         self.assertEqual(list(no_results.context["page"]), [])
 
+
+    def test_admin_password_recovery_from_host(self):
+        from io import StringIO
+        from unittest.mock import patch
+        from django.core.management import CommandError, call_command
+
+        with self.assertRaises(CommandError):
+            call_command("reset_admin_password", self.member.username, stdout=StringIO())
+
+        new_password = "Local-Admin-Recovery-4098"
+        with patch("getpass.getpass", side_effect=[new_password, new_password]):
+            call_command("reset_admin_password", stdout=StringIO())
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password(new_password))
+        self.assertEqual(Audit.objects.filter(action="主机重置管理员密码", item=self.admin.username).count(), 1)
+        self.assertContains(Client().get(reverse("login")), "管理员重置密码")
+
     def test_permissions(self):
         self.member_access.payments = False
         self.member_access.save()
