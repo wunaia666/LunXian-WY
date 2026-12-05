@@ -1,0 +1,34 @@
+{% extends "基础.html" %}
+{% block body %}
+{% if generated_password %}
+<section class="panel narrow">
+  <p>成员账号 <strong>{{ member.username }}</strong></p>
+  <div class="field">
+    <label for="generated_password">新密码仅在本页显示</label>
+    <input id="generated_password" type="text" value="{{ generated_password }}" readonly autocomplete="off" spellcheck="false">
+  </div>
+  <p class="muted">请交给该成员本人。成员登录后可在右上角修改密码。</p>
+  <a class="button" href="{% url 'accounts' %}">返回成员列表</a>
+</section>
+{% else %}
+<section class="panel narrow">
+  <h2>生成新密码</h2>
+  <p class="muted">生成后，成员需要用新密码登录。</p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="generate">
+    <input type="hidden" name="version" value="{{ reset_version }}">
+    <button class="primary">生成并重置</button>
+  </form>
+</section>
+<section class="panel narrow">
+  <h2>手动设置新密码</h2>
+  <form class="simple" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="version" value="{{ reset_version }}">
+    {{ form.as_p }}
+    <div class="actions"><button class="button">保存新密码</button><a class="button" href="{% url 'accounts' %}">返回成员列表</a></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

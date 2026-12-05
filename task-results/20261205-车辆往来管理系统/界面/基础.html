@@ -14,7 +14,7 @@
 {% if user.is_staff %}<details class="settings-nav"{% if screen == "accounts" or screen == "imports" or screen == "audit" or screen == "backups" %} open{% endif %}>
 <summary>管理设置</summary>
 <a href="{% url 'accounts' %}">成员与权限</a><a href="{% url 'imports' %}">旧账导入</a>
-<a href="{% url 'audit' %}">操作记录</a><a href="{% url 'backups' %}">账本备份</a>
+<a href="{% url 'audit' %}">操作日志</a><a href="{% url 'backups' %}">账本备份</a>
 </details>{% endif %}
 </nav></aside><main class="workspace">
 <div class="top"><span>车辆上下游往来</span><div class="account"><strong>{{ user.first_name|default:user.username }}</strong><a href="{% url 'password' %}">改密码</a><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="ghost">退出</button></form></div></div>

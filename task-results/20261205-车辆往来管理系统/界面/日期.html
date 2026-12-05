@@ -2,4 +2,5 @@
 <label>开始日期<input name="start" type="date" value="{{ start }}"></label>
 <label>截止日期<input name="end" type="date" value="{{ end }}"></label>
 {% if screen == "sales" %}<label>业务员<select name="staff"><option value="">全部业务员</option>{% for name in staff_names %}<option {% if selected_staff == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>{% endif %}
+{% if screen == "audit" %}<label>关键词<input name="q" type="search" value="{{ q }}" placeholder="账号、操作或业务编号"></label>{% endif %}
 <button class="button">查询</button></form>

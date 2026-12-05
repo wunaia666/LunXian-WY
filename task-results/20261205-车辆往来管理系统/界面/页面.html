@@ -83,9 +83,12 @@
 <section class="panel compact"><div class="table-wrap"><table><thead><tr><th>业务编号</th><th>业务员</th><th>销售单位</th><th>卸车日期</th><th class="number">上游成本（元）</th><th class="number">下游收入（元）</th><th class="number">毛利（元）</th></tr></thead><tbody>
 {% for item in page %}<tr><td><a href="{% url 'vehicle' item.pk %}">{{item.number}}</a></td><td>{{item.staff}}</td><td>{{item.downstream|default:"—"}}</td><td>{{item.unloaded|default:item.loaded|date:"Y-m-d"}}</td>{% for total in item.totals %}<td class="number">{{total|money}}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="7" class="empty">这个筛选范围内暂无车辆业务。</td></tr>{% endfor %}</tbody></table></div>{% include "分页.html" %}</section>
 {% elif screen == "accounts" %}
-<div class="toolbar"><a class="primary" href="{% url 'account-new' %}">新增成员</a></div>
-<section class="panel compact"><div class="table-wrap"><table><thead><tr><th>账号</th><th>显示名</th><th>账号状态</th><th>分工</th><th>操作</th></tr></thead><tbody>
-{% for item in accounts %}<tr><td>{{item.username}}</td><td>{{item.first_name|default:"—"}}</td><td>{% if item.is_active %}可登录{% else %}已停用{% endif %}</td><td>{% if item.is_staff %}管理员{% else %}{% if item.ledger_access.vehicles %}车辆录入　{% endif %}{% if item.ledger_access.payments %}收付款　{% endif %}{% if item.ledger_access.partners %}单位资料{% endif %}{% endif %}</td><td>{% if not item.is_staff %}<a href="{% url 'account-edit' item.pk %}">调整权限</a>　<a href="{% url 'account-password' item.pk %}">重置密码</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
+<div class="toolbar spread">
+<form method="get" class="toolbar"><input type="search" name="q" value="{{ q }}" placeholder="账号或显示名" aria-label="查询账号"><button class="button">查询账号</button></form>
+<a class="primary" href="{% url 'account-new' %}">新增成员</a>
+</div>
+<section class="panel compact"><div class="table-wrap"><table><thead><tr><th>账号</th><th>显示名</th><th>账号状态</th><th>最近登录</th><th>分工</th><th>操作</th></tr></thead><tbody>
+{% for item in page %}<tr><td>{{item.username}}</td><td>{{item.first_name|default:"—"}}</td><td>{% if item.is_active %}可登录{% else %}已停用{% endif %}</td><td>{{ item.last_login|date:"Y-m-d H:i"|default:"—" }}</td><td>{% if item.is_staff %}管理员{% else %}{% if item.ledger_access.vehicles %}车辆录入　{% endif %}{% if item.ledger_access.payments %}收付款　{% endif %}{% if item.ledger_access.partners %}单位资料{% endif %}{% endif %}</td><td>{% if not item.is_staff %}<a href="{% url 'account-edit' item.pk %}">调整权限</a>　<a href="{% url 'account-password' item.pk %}">重置密码</a>{% elif item.pk == user.pk %}<a href="{% url 'password' %}">修改本人密码</a>{% endif %}</td></tr>{% empty %}<tr><td class="empty" colspan="6">没有找到匹配的账号。</td></tr>{% endfor %}</tbody></table></div>{% include "分页.html" %}</section>
 {% elif screen == "imports" %}
 {% if batch %}
 <section class="panel"><h2>{{batch.filename}}</h2><p>单位 {{batch.payload.partners|length}} 个，车辆 {{batch.payload.vehicles|length}} 笔，期初 {{batch.payload.opening|length}} 笔，收付款 {{batch.payload.payments|length}} 笔。</p>
@@ -102,6 +105,7 @@
 {% endif %}
 {% if previous %}<section class="panel"><h2>最近预览</h2><ul class="plain">{% for item in previous %}<li><a href="{% url 'import-preview' item.pk %}">{{item.filename}}</a><span>{{item.created_at|date:"m-d H:i"}}　{% if item.committed %}已处理{% else %}待确认{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
 {% elif screen == "audit" %}
+{% include "日期.html" %}
 <section class="panel compact"><div class="table-wrap"><table><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>记录</th><th>变更细节</th></tr></thead><tbody>
 {% for row in page %}<tr><td>{{row.happened|date:"Y-m-d H:i:s"}}</td><td>{{row.user.first_name|default:row.user.username}}</td><td>{{row.action}}</td><td>{{row.item}}</td><td><details><summary>查看前后值</summary><p>修改前 {{row.before}}</p><p>修改后 {{row.after}}</p></details></td></tr>{% empty %}<tr><td colspan="5" class="empty">暂无操作记录。</td></tr>{% endfor %}</tbody></table></div>{% include "分页.html" %}</section>
 {% elif screen == "backups" %}

@@ -2,13 +2,14 @@ from datetime import date
 from functools import wraps
 from io import BytesIO
 from pathlib import Path
+from secrets import token_urlsafe
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import SetPasswordForm
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -18,6 +19,8 @@ from django.http import FileResponse, HttpResponseNotFound
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
+from django.views.decorators.cache import never_cache
 from openpyxl import Workbook
 
 from .backup import make_backup
@@ -140,6 +143,22 @@ class LedgerLogin(LoginView):
         response = super().form_valid(form)
         if form.cleaned_data["remember_login"]:
             self.request.session.set_expiry(self.remembered_login_seconds)
+        user = form.get_user()
+        audit(user, "登录系统", user.username)
+        return response
+
+
+class LedgerLogout(LogoutView):
+    def post(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            audit(request.user, "退出系统", request.user.username)
+        return super().post(request, *args, **kwargs)
+
+
+class LedgerPasswordChange(PasswordChangeView):
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        audit(self.request.user, "修改本人密码", self.request.user.username)
         return response
 
 
@@ -398,7 +417,12 @@ def sales(request):
 
 @manager
 def accounts(request):
-    return render_page(request, "成员与权限", screen="accounts", accounts=User.objects.select_related("ledger_access").order_by("username"))
+    search = request.GET.get("q", "").strip()[:150]
+    users = User.objects.select_related("ledger_access").order_by("username")
+    if search:
+        users = users.filter(Q(username__icontains=search) | Q(first_name__icontains=search))
+    page, parameters = pager(request, users)
+    return render_page(request, "成员与权限", screen="accounts", page=page, parameters=parameters, q=search)
 
 
 @manager
@@ -434,17 +458,33 @@ def account_edit(request, pk):
     return simple_form(request, f"调整成员权限 · {obj.username}", form, cancel=reverse("accounts"))
 
 
+def password_reset_version(user):
+    return salted_hmac("ledger.password_reset", f"{user.pk}:{user.password}", algorithm="sha256").hexdigest()
+
+
 @manager
+@never_cache
 def password_reset(request, pk):
-    obj = get_object_or_404(User, pk=pk, is_staff=False)
-    form = SetPasswordForm(obj, request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    member = get_object_or_404(User, pk=pk, is_staff=False)
+    generate = request.POST.get("action") == "generate"
+    form = SetPasswordForm(member, request.POST if request.method == "POST" and not generate else None)
+    if request.method == "POST" and (generate or form.is_valid()):
         with transaction.atomic():
-            form.save()
-            audit(request.user, "重置成员密码", obj.username)
+            member = get_object_or_404(User, pk=pk, is_staff=False)
+            if not constant_time_compare(request.POST.get("version", ""), password_reset_version(member)):
+                messages.error(request, "密码重置页面已过期。请在需要时重新操作。")
+                return redirect("account-password", pk=pk)
+            new_password = token_urlsafe(18) if generate else form.cleaned_data["new_password1"]
+            member.set_password(new_password)
+            member.save(update_fields=["password"])
+            audit(request.user, "重置成员密码", member.username)
+        if generate:
+            return render_page(request, "成员密码已重置", template="成员密码.html",
+                member=member, generated_password=new_password)
         messages.success(request, "成员密码已重置。")
         return redirect("accounts")
-    return simple_form(request, f"重置密码 · {obj.username}", form, cancel=reverse("accounts"))
+    return render_page(request, f"重置密码 · {member.username}", template="成员密码.html",
+        member=member, form=form, reset_version=password_reset_version(member))
 
 
 @manager
@@ -479,8 +519,17 @@ def imports(request, pk=None):
 
 @manager
 def audit_log(request):
-    page, parameters = pager(request, Audit.objects.select_related("user"))
-    return render_page(request, "操作记录", screen="audit", page=page, parameters=parameters)
+    start, end = period(request)
+    search = request.GET.get("q", "").strip()[:150]
+    rows = Audit.objects.select_related("user").filter(happened__date__lte=end)
+    if start:
+        rows = rows.filter(happened__date__gte=start)
+    if search:
+        rows = rows.filter(Q(user__username__icontains=search) | Q(user__first_name__icontains=search)
+                           | Q(action__icontains=search) | Q(item__icontains=search))
+    page, parameters = pager(request, rows)
+    return render_page(request, "操作日志", screen="audit", page=page, parameters=parameters,
+        q=search, **date_context(start, end))
 
 
 @manager

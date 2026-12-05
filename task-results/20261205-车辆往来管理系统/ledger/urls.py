@@ -1,13 +1,12 @@
-from django.contrib.auth.views import LogoutView, PasswordChangeView
 from django.urls import path, reverse_lazy
 from . import views as v
 
 urlpatterns = [
     path("", v.home, name="home"),
     path("账号/登录/", v.LedgerLogin.as_view(), name="login"),
-    path("账号/退出/", LogoutView.as_view(), name="logout"),
+    path("账号/退出/", v.LedgerLogout.as_view(), name="logout"),
     path("账号/初始化/", v.setup, name="setup"),
-    path("账号/修改密码/", PasswordChangeView.as_view(template_name="密码.html", success_url=reverse_lazy("home")), name="password"),
+    path("账号/修改密码/", v.LedgerPasswordChange.as_view(template_name="密码.html", success_url=reverse_lazy("home")), name="password"),
     path("车辆/", v.vehicles, name="vehicles"),
     path("车辆/新增/", v.vehicle_edit, name="vehicle-new"),
     path("车辆/<int:pk>/", v.vehicle_detail, name="vehicle"),

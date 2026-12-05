@@ -91,6 +91,46 @@ class LedgerChecks(TestCase):
         regular = Client().post(reverse("login"), credentials)
         self.assertEqual(int(regular.cookies["sessionid"]["max-age"]), 12 * 60 * 60)
 
+    def test_account_lookup_and_generated_password(self):
+        accounts_url = reverse("accounts")
+        reset_url = reverse("account-password", args=[self.member.pk])
+        results = self.client.get(accounts_url, {"q": self.member.username})
+        self.assertContains(results, self.member.username)
+        self.assertEqual([obj.pk for obj in results.context["page"]], [self.member.pk])
+
+        page = self.client.get(reset_url)
+        request = {"action": "generate", "version": page.context["reset_version"]}
+        self.assertEqual(self.second.post(reset_url, request).status_code, 403)
+        reset = self.client.post(reset_url, request)
+        password = reset.context["generated_password"]
+        self.assertContains(reset, password)
+        self.assertIn("no-store", reset["Cache-Control"])
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.check_password(password))
+        self.assertNotContains(self.client.get(reset_url), password)
+        self.assertRedirects(self.client.post(reset_url, request), reset_url)
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.check_password(password))
+        self.assertEqual(Audit.objects.filter(action="重置成员密码", item=self.member.username).count(), 1)
+        self.assertNotContains(self.client.get(reverse("audit")), password)
+
+    def test_operation_log_filters(self):
+        from django.utils import timezone
+
+        browser = Client()
+        response = browser.post(reverse("login"), {
+            "username": self.member.username, "password": "临时验证账号乙74892",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(browser.get(reverse("audit")).status_code, 403)
+        browser.post(reverse("logout"))
+        today = str(timezone.localdate())
+        view = self.client.get(reverse("audit"), {"q": self.member.username, "start": today, "end": today})
+        self.assertContains(view, "操作日志")
+        self.assertEqual([row.action for row in view.context["page"]], ["退出系统", "登录系统"])
+        no_results = self.client.get(reverse("audit"), {"q": "不存在的操作"})
+        self.assertEqual(list(no_results.context["page"]), [])
+
     def test_permissions(self):
         self.member_access.payments = False
         self.member_access.save()
