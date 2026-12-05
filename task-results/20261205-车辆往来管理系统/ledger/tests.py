@@ -1,5 +1,5 @@
 from datetime import date
-from io import BytesIO
+from io import BytesIO, StringIO
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
@@ -147,6 +147,38 @@ class LedgerChecks(TestCase):
         self.assertTrue(self.admin.check_password(new_password))
         self.assertEqual(Audit.objects.filter(action="主机重置管理员密码", item=self.admin.username).count(), 1)
         self.assertContains(Client().get(reverse("login")), "管理员重置密码")
+
+    def test_admin_password_recovery_page(self):
+        from unittest.mock import patch
+        from urllib.parse import urlsplit
+        from django.core.management import call_command
+        from ledger.recovery import issue_admin_recovery
+
+        url = reverse("admin-recovery")
+        browser = Client(enforce_csrf_checks=True, HTTP_HOST="127.0.0.1", REMOTE_ADDR="127.0.0.1")
+        with patch("webbrowser.open", return_value=True) as launch:
+            call_command("reset_admin_password", browser=True, stdout=StringIO())
+        address = urlsplit(launch.call_args.args[0])
+        self.assertEqual(address.hostname, "127.0.0.1")
+        self.assertEqual(address.path, url)
+        self.assertTrue(address.fragment)
+        form = browser.get(url)
+        self.assertContains(form, "设置管理员密码")
+        self.assertIn("no-store", form["Cache-Control"])
+        csrf = browser.cookies["csrftoken"].value
+        fields = {"csrfmiddlewaretoken": csrf, "recovery_token": address.fragment,
+                  "new_password1": "Admin-Browser-Reset-0672", "new_password2": "Admin-Browser-Reset-0672"}
+        remote = Client(HTTP_HOST="127.0.0.1", REMOTE_ADDR="192.168.1.50")
+        self.assertEqual(remote.post(url, fields).status_code, 403)
+        self.assertEqual(browser.post(url, fields | {"csrfmiddlewaretoken": ""}).status_code, 403)
+        self.assertRedirects(browser.post(url, fields | {"recovery_token": issue_admin_recovery(self.member)}), url)
+        mismatch = browser.post(url, fields | {"new_password2": "DoesNotMatch-1123"})
+        self.assertContains(mismatch, address.fragment)
+        self.assertRedirects(browser.post(url, fields), reverse("login"))
+        self.assertRedirects(browser.post(url, fields), url)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password(fields["new_password1"]))
+        self.assertEqual(Audit.objects.filter(action="主机重置管理员密码", item=self.admin.username).count(), 1)
 
     def test_permissions(self):
         self.member_access.payments = False

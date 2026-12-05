@@ -1,12 +1,15 @@
 import getpass
+import webbrowser
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management import BaseCommand, CommandError
 from django.db import transaction
+from django.urls import reverse
 
 from ledger.domain import audit
+from ledger.recovery import issue_admin_recovery
 
 
 class Command(BaseCommand):
@@ -14,6 +17,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("username", nargs="?", help="管理员账号")
+        parser.add_argument("--browser", action="store_true", help="打开本机网页设置密码")
 
     def handle(self, *args, **options):
         admins = get_user_model().objects.filter(is_staff=True, is_active=True)
@@ -31,6 +35,14 @@ class Command(BaseCommand):
         admin = admins.filter(username=username).first()
         if admin is None:
             raise CommandError("找不到该启用的管理员账号。")
+
+        if options["browser"]:
+            path = reverse("admin-recovery")
+            address = f"http://127.0.0.1:8876{path}#{issue_admin_recovery(admin)}"
+            if not webbrowser.open(address):
+                raise CommandError("未能打开浏览器，请检查默认浏览器后重试。")
+            self.stdout.write("已打开本机网页，请在浏览器设置新密码。")
+            return
 
         self.stdout.write(f"正在重置管理员账号 {admin.username} 的密码。输入时密码字符不会显示。")
         for _ in range(3):

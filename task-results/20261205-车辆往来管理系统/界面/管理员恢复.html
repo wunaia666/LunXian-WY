@@ -1,0 +1,21 @@
+{% extends "基础.html" %}
+{% block body %}
+{% if not user.is_authenticated %}<h1>{{ title }}</h1>{% endif %}
+<section class="panel narrow">
+  <p id="recovery-help" class="muted"{% if recovery_token %} hidden{% endif %}>请在运行台账的电脑上双击「管理员重置密码」打开设置页面。</p>
+  <form id="recovery-form" class="simple" method="post"{% if not recovery_token %} hidden{% endif %}>
+    {% csrf_token %}
+    <input id="recovery-token" type="hidden" name="recovery_token" value="{{ recovery_token }}">
+    {{ form.as_p }}
+    <div class="actions"><button class="primary">保存新密码</button><a class="button" href="{% url 'login' %}">返回登录</a></div>
+  </form>
+</section>
+<script>
+  if (window.location.hash.length > 1) {
+    document.getElementById("recovery-token").value = window.location.hash.slice(1);
+    document.getElementById("recovery-form").hidden = false;
+    document.getElementById("recovery-help").hidden = true;
+    window.history.replaceState(null, "", window.location.pathname);
+  }
+</script>
+{% endblock %}

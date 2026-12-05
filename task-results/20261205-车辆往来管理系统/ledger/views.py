@@ -19,7 +19,7 @@ from django.http import FileResponse, HttpResponseNotFound
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.crypto import constant_time_compare, salted_hmac
+from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from openpyxl import Workbook
 
@@ -29,6 +29,7 @@ from .domain import (DomainError, audit, fee_line, open_fees, report, rolling, s
 from .forms import AccessForm, EXTRA_LABELS, LedgerLoginForm, NewAccountForm, OpeningForm, PartnerForm, PaymentForm, SetupAccountForm, VehicleForm
 from .importer import commit, preview
 from .models import Access, Audit, Fee, ImportPreview, Partner, Payment, Vehicle
+from .recovery import password_reset_version, recoverable_admin
 
 
 User = get_user_model()
@@ -186,6 +187,31 @@ def setup(request):
         login(request, obj)
         return redirect("home")
     return simple_form(request, "设置管理员账号", form, help_text="首次使用只需设置一次。", submit="创建账号并进入")
+
+
+@never_cache
+def admin_recovery(request):
+    if not local_request(request):
+        raise PermissionDenied
+
+    token = ""
+    form = SetPasswordForm(None)
+    if request.method == "POST":
+        token = request.POST.get("recovery_token", "")
+        with transaction.atomic():
+            admin = recoverable_admin(token)
+            if admin is None:
+                messages.error(request, "这个重置入口已过期或已使用。请从主机打开新的入口。")
+                return redirect("admin-recovery")
+
+            form = SetPasswordForm(admin, request.POST)
+            if form.is_valid():
+                form.save()
+                audit(admin, "主机重置管理员密码", admin.username, after={"来源": "本机网页"})
+                messages.success(request, "密码已设置，请用新密码登录。")
+                return redirect("login")
+
+    return render_page(request, "设置管理员密码", template="管理员恢复.html", form=form, recovery_token=token)
 
 
 @login_required
@@ -456,10 +482,6 @@ def account_edit(request, pk):
         messages.success(request, "成员权限已保存。")
         return redirect("accounts")
     return simple_form(request, f"调整成员权限 · {obj.username}", form, cancel=reverse("accounts"))
-
-
-def password_reset_version(user):
-    return salted_hmac("ledger.password_reset", f"{user.pk}:{user.password}", algorithm="sha256").hexdigest()
 
 
 @manager
