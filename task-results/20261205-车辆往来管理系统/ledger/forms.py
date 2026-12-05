@@ -4,9 +4,7 @@ from uuid import uuid4
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm, UserCreationForm
-from django.contrib.auth.password_validation import CommonPasswordValidator
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
 
 from .domain import units_to_cents
 from .models import Access, Fee, Partner, Payment, Vehicle
@@ -164,28 +162,13 @@ class LedgerLoginForm(AuthenticationForm):
 
 
 class AdminRecoveryPasswordForm(SetPasswordForm):
-    digit_pattern = r"[0-9]{6,12}"
-    digit_validator = RegexValidator(rf"\A{digit_pattern}\Z", "请输入 6 至 12 位数字。")
-    common_password_validator = CommonPasswordValidator()
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["new_password1"].help_text = "请输入 6 至 12 位数字，避开常见组合。"
-        for field in self.fields.values():
-            field.widget.attrs.update({
-                "inputmode": "numeric",
-                "pattern": self.digit_pattern,
-                "maxlength": 12,
-            })
+        self.fields["new_password1"].help_text = "请输入你想用的新密码。"
 
     def validate_password_for_user(self, user, password_field_name="new_password2"):
-        password = self.cleaned_data.get(password_field_name)
-        if password:
-            try:
-                self.digit_validator(password)
-                self.common_password_validator.validate(password, user)
-            except ValidationError as error:
-                self.add_error(password_field_name, error)
+        # 主机恢复页只校验必填和两次输入是否一致。
+        pass
 
 
 class SetupAccountForm(NewAccountForm):

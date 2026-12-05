@@ -151,6 +151,7 @@ class LedgerChecks(TestCase):
         from unittest.mock import patch
         from urllib.parse import urlsplit
         from django.core.management import call_command
+        from ledger.forms import AdminRecoveryPasswordForm
         from ledger.recovery import issue_admin_recovery
 
         url = reverse("admin-recovery")
@@ -163,19 +164,23 @@ class LedgerChecks(TestCase):
         self.assertTrue(address.fragment)
         form = browser.get(url)
         self.assertContains(form, "设置管理员密码")
-        self.assertContains(form, "请输入 6 至 12 位数字")
-        self.assertContains(form, 'inputmode="numeric"')
+        self.assertContains(form, "请输入你想用的新密码。")
+        self.assertNotContains(form, 'inputmode="numeric"')
         self.assertIn("no-store", form["Cache-Control"])
         csrf = browser.cookies["csrftoken"].value
         fields = {"csrfmiddlewaretoken": csrf, "recovery_token": address.fragment,
-                  "new_password1": "082739", "new_password2": "082739"}
+                  "new_password1": "123", "new_password2": "123"}
         remote = Client(HTTP_HOST="127.0.0.1", REMOTE_ADDR="192.168.1.50")
         self.assertEqual(remote.post(url, fields).status_code, 403)
         self.assertEqual(browser.post(url, fields | {"csrfmiddlewaretoken": ""}).status_code, 403)
         self.assertRedirects(browser.post(url, fields | {"recovery_token": issue_admin_recovery(self.member)}), url)
-        for invalid_password in ("08273", "A82739", "0827391256071"):
-            invalid = browser.post(url, fields | {"new_password1": invalid_password, "new_password2": invalid_password})
-            self.assertContains(invalid, "请输入 6 至 12 位数字。")
+        blank = browser.post(url, fields | {"new_password1": "", "new_password2": ""})
+        self.assertTrue(blank.context["form"].has_error("new_password1", "required"))
+        freeform_password = "台账@2026自选密码组合"
+        self.assertTrue(AdminRecoveryPasswordForm(self.admin, {
+            "new_password1": freeform_password,
+            "new_password2": freeform_password,
+        }).is_valid())
         mismatch = browser.post(url, fields | {"new_password2": "209347"})
         self.assertContains(mismatch, address.fragment)
         self.assertRedirects(browser.post(url, fields), reverse("login"))
