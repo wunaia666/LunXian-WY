@@ -1,3 +1,15 @@
 {% extends "基础.html" %}
 {% block title %}登录 · 车辆往来管理系统{% endblock %}
-{% block body %}<h1>登录</h1><p class="muted">用管理员分配的个人账号进入工作台。</p><form method="post" class="simple">{% csrf_token %}{{ form.as_p }}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}<button class="primary">登录</button></form>{% endblock %}
+{% block body %}
+<h1>登录</h1>
+<p class="muted">用管理员分配的个人账号登录。</p>
+<form method="post" class="simple">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <p>{{ form.username.label_tag }}{{ form.username }}{{ form.username.errors }}</p>
+  <p>{{ form.password.label_tag }}{{ form.password }}{{ form.password.errors }}</p>
+  <label class="inline">{{ form.remember_login }}<span>{{ form.remember_login.label }}</span></label>
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <div class="actions"><button class="primary">登录</button></div>
+</form>
+{% endblock %}

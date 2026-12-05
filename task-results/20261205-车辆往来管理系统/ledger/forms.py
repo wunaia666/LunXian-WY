@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from django import forms
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.core.exceptions import ValidationError
 
 from .domain import units_to_cents
@@ -155,6 +155,10 @@ class NewAccountForm(UserCreationForm):
         model = get_user_model()
         fields = ("username", "first_name")
         labels = {"first_name": "姓名或显示名"}
+
+
+class LedgerLoginForm(AuthenticationForm):
+    remember_login = forms.BooleanField(label="记住登录 30 天", required=False)
 
 
 class SetupAccountForm(NewAccountForm):

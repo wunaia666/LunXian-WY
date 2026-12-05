@@ -23,7 +23,7 @@ from openpyxl import Workbook
 from .backup import make_backup
 from .domain import (DomainError, audit, fee_line, open_fees, report, rolling, save_payment,
                      save_vehicle, snapshot, summarize_accounts, units_to_cents, vehicle_totals)
-from .forms import AccessForm, EXTRA_LABELS, NewAccountForm, OpeningForm, PartnerForm, PaymentForm, SetupAccountForm, VehicleForm
+from .forms import AccessForm, EXTRA_LABELS, LedgerLoginForm, NewAccountForm, OpeningForm, PartnerForm, PaymentForm, SetupAccountForm, VehicleForm
 from .importer import commit, preview
 from .models import Access, Audit, Fee, ImportPreview, Partner, Payment, Vehicle
 
@@ -107,6 +107,8 @@ def metrics(totals):
 
 class LedgerLogin(LoginView):
     template_name = "登录.html"
+    authentication_form = LedgerLoginForm
+    remembered_login_seconds = 30 * 24 * 60 * 60
 
     def dispatch(self, request, *args, **kwargs):
         if not User.objects.exists() and local_request(request):
@@ -135,7 +137,10 @@ class LedgerLogin(LoginView):
 
     def form_valid(self, form):
         cache.delete(self.limit_key)
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        if form.cleaned_data["remember_login"]:
+            self.request.session.set_expiry(self.remembered_login_seconds)
+        return response
 
 
 def local_request(request):

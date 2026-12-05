@@ -72,6 +72,25 @@ class LedgerChecks(TestCase):
         self.assertContains(self.second.get(reverse("vehicles") + "?mine=1"), "乙002")
         self.assertContains(self.second.get(reverse("sales")), "业务员统计")
 
+    def test_remembered_login_and_logout(self):
+        browser = Client()
+        credentials = {"username": self.member.username, "password": "临时验证账号乙74892"}
+        self.assertContains(browser.get(reverse("login")), "记住登录 30 天")
+
+        response = browser.post(reverse("login"), credentials | {"remember_login": "on"})
+        self.assertRedirects(response, reverse("home"))
+        cookie = response.cookies["sessionid"]
+        self.assertEqual(int(cookie["max-age"]), 30 * 24 * 60 * 60)
+
+        reopened = Client()
+        reopened.cookies["sessionid"] = cookie.value
+        self.assertContains(reopened.get(reverse("home")), "业务看板")
+        self.assertRedirects(reopened.post(reverse("logout")), reverse("login"))
+        self.assertEqual(browser.get(reverse("home")).status_code, 302)
+
+        regular = Client().post(reverse("login"), credentials)
+        self.assertEqual(int(regular.cookies["sessionid"]["max-age"]), 12 * 60 * 60)
+
     def test_permissions(self):
         self.member_access.payments = False
         self.member_access.save()
