@@ -133,7 +133,6 @@ class LedgerChecks(TestCase):
 
 
     def test_admin_password_recovery_from_host(self):
-        from io import StringIO
         from unittest.mock import patch
         from django.core.management import CommandError, call_command
 
@@ -164,20 +163,29 @@ class LedgerChecks(TestCase):
         self.assertTrue(address.fragment)
         form = browser.get(url)
         self.assertContains(form, "设置管理员密码")
+        self.assertContains(form, "请输入 6 至 12 位数字")
+        self.assertContains(form, 'inputmode="numeric"')
         self.assertIn("no-store", form["Cache-Control"])
         csrf = browser.cookies["csrftoken"].value
         fields = {"csrfmiddlewaretoken": csrf, "recovery_token": address.fragment,
-                  "new_password1": "Admin-Browser-Reset-0672", "new_password2": "Admin-Browser-Reset-0672"}
+                  "new_password1": "082739", "new_password2": "082739"}
         remote = Client(HTTP_HOST="127.0.0.1", REMOTE_ADDR="192.168.1.50")
         self.assertEqual(remote.post(url, fields).status_code, 403)
         self.assertEqual(browser.post(url, fields | {"csrfmiddlewaretoken": ""}).status_code, 403)
         self.assertRedirects(browser.post(url, fields | {"recovery_token": issue_admin_recovery(self.member)}), url)
-        mismatch = browser.post(url, fields | {"new_password2": "DoesNotMatch-1123"})
+        for invalid_password in ("08273", "A82739", "0827391256071"):
+            invalid = browser.post(url, fields | {"new_password1": invalid_password, "new_password2": invalid_password})
+            self.assertContains(invalid, "请输入 6 至 12 位数字。")
+        mismatch = browser.post(url, fields | {"new_password2": "209347"})
         self.assertContains(mismatch, address.fragment)
         self.assertRedirects(browser.post(url, fields), reverse("login"))
         self.assertRedirects(browser.post(url, fields), url)
         self.admin.refresh_from_db()
         self.assertTrue(self.admin.check_password(fields["new_password1"]))
+        self.assertRedirects(Client().post(reverse("login"), {
+            "username": self.admin.username,
+            "password": fields["new_password1"],
+        }), reverse("home"))
         self.assertEqual(Audit.objects.filter(action="主机重置管理员密码", item=self.admin.username).count(), 1)
 
     def test_permissions(self):

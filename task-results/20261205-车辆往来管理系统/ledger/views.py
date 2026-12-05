@@ -26,7 +26,10 @@ from openpyxl import Workbook
 from .backup import make_backup
 from .domain import (DomainError, audit, fee_line, open_fees, report, rolling, save_payment,
                      save_vehicle, snapshot, summarize_accounts, units_to_cents, vehicle_totals)
-from .forms import AccessForm, EXTRA_LABELS, LedgerLoginForm, NewAccountForm, OpeningForm, PartnerForm, PaymentForm, SetupAccountForm, VehicleForm
+from .forms import (
+    AccessForm, AdminRecoveryPasswordForm, EXTRA_LABELS, LedgerLoginForm, NewAccountForm,
+    OpeningForm, PartnerForm, PaymentForm, SetupAccountForm, VehicleForm,
+)
 from .importer import commit, preview
 from .models import Access, Audit, Fee, ImportPreview, Partner, Payment, Vehicle
 from .recovery import password_reset_version, recoverable_admin
@@ -195,7 +198,7 @@ def admin_recovery(request):
         raise PermissionDenied
 
     token = ""
-    form = SetPasswordForm(None)
+    form = AdminRecoveryPasswordForm(None)
     if request.method == "POST":
         token = request.POST.get("recovery_token", "")
         with transaction.atomic():
@@ -204,7 +207,7 @@ def admin_recovery(request):
                 messages.error(request, "这个重置入口已过期或已使用。请从主机打开新的入口。")
                 return redirect("admin-recovery")
 
-            form = SetPasswordForm(admin, request.POST)
+            form = AdminRecoveryPasswordForm(admin, request.POST)
             if form.is_valid():
                 form.save()
                 audit(admin, "主机重置管理员密码", admin.username, after={"来源": "本机网页"})
