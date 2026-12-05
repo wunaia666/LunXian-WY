@@ -22,7 +22,7 @@ from openpyxl import Workbook
 
 from .backup import make_backup
 from .domain import (DomainError, audit, fee_line, open_fees, report, rolling, save_payment,
-                     save_vehicle, snapshot, units_to_cents, vehicle_totals)
+                     save_vehicle, snapshot, summarize_accounts, units_to_cents, vehicle_totals)
 from .forms import AccessForm, EXTRA_LABELS, NewAccountForm, OpeningForm, PartnerForm, PaymentForm, SetupAccountForm, VehicleForm
 from .importer import commit, preview
 from .models import Access, Audit, Fee, ImportPreview, Partner, Payment, Vehicle
@@ -167,10 +167,19 @@ def setup(request):
 @login_required
 def home(request):
     start, end = period(request)
-    return render_page(request, "我的工作", screen="home", metrics=metrics(report(start, end)),
+    totals, units = summarize_accounts(start, end, include_units=True)
+    unit_balances = sorted(units, key=lambda row: (-(row["in"] + row["out"]), row["partner"].name))[:6]
+    chart_max = max((max(row["in"], row["out"]) for row in unit_balances), default=1)
+    recent = Vehicle.objects.filter(loaded__lte=end).select_related("upstream", "downstream")
+    if start:
+        recent = recent.filter(loaded__gte=start)
+    return render_page(
+        request, "业务看板", screen="home", metrics=metrics(totals),
         my_vehicles=Vehicle.objects.filter(assigned=request.user).count(),
         my_payments=Payment.objects.filter(assigned=request.user).count(),
-        show_summary=any(key in request.GET for key in ("start", "end")), **date_context(start, end))
+        recent_vehicles=recent[:6], unit_balances=unit_balances, chart_max=chart_max,
+        **date_context(start, end),
+    )
 
 
 @login_required

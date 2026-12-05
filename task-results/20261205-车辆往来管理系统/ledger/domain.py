@@ -144,7 +144,13 @@ def fee_line(fee):
 
 
 def report(start, end, partner=None):
+    totals, _ = summarize_accounts(start, end, partner)
+    return totals
+
+
+def summarize_accounts(start, end, partner=None, *, include_units=False):
     totals = {direction: dict(due=0, cash=0, balance=0, advance=0) for direction in Fee.Direction.values}
+    units = {}
     fees = open_fees(start, end, partner)
     for fee in fees.iterator():
         row = totals[fee.direction]
@@ -152,6 +158,9 @@ def report(start, end, partner=None):
         row["due"] += fee.cents
         row["balance"] += line["remaining"]
         row["advance"] += line["advance"]
+        if include_units and line["remaining"]:
+            unit = units.setdefault(fee.partner_id, {"partner": fee.partner, "in": 0, "out": 0})
+            unit[fee.direction] += line["remaining"]
     cash = Payment.objects.filter(actual__lte=end)
     if start:
         cash = cash.filter(actual__gte=start)
@@ -159,7 +168,7 @@ def report(start, end, partner=None):
         cash = cash.filter(fee__partner=partner)
     for row in cash.values("fee__direction").annotate(total=Sum("cents")):
         totals[row["fee__direction"]]["cash"] = row["total"]
-    return totals
+    return totals, units.values()
 
 
 def rolling(start, end, partner):

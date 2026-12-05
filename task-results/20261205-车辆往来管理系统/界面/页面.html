@@ -1,6 +1,9 @@
 {% extends "基础.html" %}{% load ledger_ui %}
 {% block body %}
 {% if screen == "home" %}
+{% include "日期.html" %}
+{% include "金额.html" %}
+<h2>我的工作</h2>
 <div class="job-cards">
 <section class="panel job-card">
 <div class="section-head"><h2>车辆业务</h2><span class="muted">我负责 {{ my_vehicles }} 笔</span></div>
@@ -11,8 +14,42 @@
 <div class="actions">{% if can_payment %}<a class="primary" href="{% url 'payment-new' %}">登记收付款</a>{% endif %}
 <a class="button" href="{% url 'payments' %}?mine=1">看我负责的</a></div></section>
 </div>
-<details class="panel home-summary"{% if show_summary %} open{% endif %}><summary>账款概览</summary>
-{% include "日期.html" %}{% include "金额.html" %}</details>
+<div class="dashboard-panels">
+<section class="panel compact dashboard-panel">
+  <div class="section-head"><h2>往来单位未结余额</h2><a href="{% url 'partners' %}">全部单位</a></div>
+  <div class="table-wrap">
+    <table class="balance-table">
+      <thead><tr><th scope="col">单位</th><th scope="col" class="number">未收（元）</th><th scope="col" class="number">未付（元）</th></tr></thead>
+      <tbody>
+      {% for row in unit_balances %}
+        <tr>
+          <td><a href="{% url 'partner' row.partner.pk %}?start={{ start }}&amp;end={{ end }}">{{ row.partner.name }}</a></td>
+          <td class="number">{{ row.in|money }}<progress class="receivable" value="{{ row.in }}" max="{{ chart_max }}" aria-label="未收金额相对大小"></progress></td>
+          <td class="number">{{ row.out|money }}<progress class="payable" value="{{ row.out }}" max="{{ chart_max }}" aria-label="未付金额相对大小"></progress></td>
+        </tr>
+      {% empty %}<tr><td class="empty" colspan="3">该期间没有未结余额。</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="panel compact dashboard-panel">
+  <div class="section-head"><h2>最近车辆业务</h2><a href="{% url 'vehicles' %}">全部车辆</a></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">业务编号</th><th scope="col">装车日期</th><th scope="col">车牌</th><th scope="col">进货 / 销售单位</th></tr></thead>
+      <tbody>
+      {% for item in recent_vehicles %}
+        <tr>
+          <td><a href="{% url 'vehicle' item.pk %}">{{ item.number }}</a></td>
+          <td>{{ item.loaded|date:"Y-m-d" }}</td><td>{{ item.plate|default:"—" }}</td>
+          <td>{{ item.upstream|default:"—" }} / {{ item.downstream|default:"—" }}</td>
+        </tr>
+      {% empty %}<tr><td class="empty" colspan="4">该期间没有车辆业务。</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+</div>
 {% elif screen == "vehicles" or screen == "payments" or screen == "partners" %}
 <div class="toolbar spread"><form method="get" class="toolbar"><input type="search" name="q" value="{{ q }}" aria-label="搜索" placeholder="{% if screen == 'vehicles' %}编号、车牌、业务员或单位{% elif screen == 'payments' %}款项编号、单位或凭证{% else %}往来单位名称{% endif %}">
 {% if screen != "partners" %}<label class="inline"><input type="checkbox" name="mine" value="1" {% if mine %}checked{% endif %}>只看我负责的</label>{% endif %}

@@ -7,7 +7,7 @@
 <aside class="sidebar">
 <a href="{% url 'home' %}" class="brand"><span class="brand-mark" aria-hidden="true">车</span><span>车辆往来<small>业务管理系统</small></span></a>
 <nav aria-label="业务菜单">
-<a href="{% url 'home' %}" {% if screen == 'home' %}aria-current="page"{% endif %}>我的工作</a>
+<a href="{% url 'home' %}" {% if screen == 'home' %}aria-current="page"{% endif %}>业务看板</a>
 <a href="{% url 'vehicles' %}" {% if screen == 'vehicles' or screen == 'vehicle' %}aria-current="page"{% endif %}>车辆业务</a>
 <a href="{% url 'payments' %}" {% if screen == 'payments' %}aria-current="page"{% endif %}>收付款</a>
 <a href="{% url 'partners' %}" {% if screen == 'partners' or screen == 'partner' or screen == 'sales' %}aria-current="page"{% endif %}>单位对账</a>
