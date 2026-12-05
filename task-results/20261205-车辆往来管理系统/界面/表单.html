@@ -1,0 +1,17 @@
+{% extends "基础.html" %}
+{% block body %}
+{% if not user.is_authenticated %}<h1>{{ title }}</h1>{% endif %}
+<section class="panel{% if not wide %} narrow{% endif %}">
+{% if help_text %}<p class="muted">{{ help_text }}</p>{% endif %}
+<form method="post" autocomplete="off">{% csrf_token %}
+{{ form.non_field_errors }}{% for hidden in form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+<div class="fields{% if not wide %} one{% endif %}">
+{% for field in form.visible_fields %}{% if field.name not in extra_names %}
+<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="required"> *</span>{% endif %}</label>
+{{ field }}{% if field.help_text %}<div class="muted help">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</div>
+{% endif %}{% endfor %}</div>
+{% if extra_names %}<details><summary>车辆、司机与票据扩展资料</summary><div class="fields">
+{% for field in form.visible_fields %}{% if field.name in extra_names %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}
+</div></details>{% endif %}
+<div class="actions"><button class="primary">{{ submit|default:"保存记录" }}</button>{% if cancel %}<a class="button" href="{{ cancel }}">返回</a>{% endif %}</div>
+</form></section>{% endblock %}

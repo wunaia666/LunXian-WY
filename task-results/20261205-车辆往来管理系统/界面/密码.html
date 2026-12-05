@@ -1,0 +1,2 @@
+{% extends "基础.html" %}
+{% block body %}<section class="panel narrow"><h2>修改自己的密码</h2><form class="simple" method="post">{% csrf_token %}{{ form.as_p }}<button class="primary">保存密码</button></form></section>{% endblock %}

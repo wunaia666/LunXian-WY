@@ -1,0 +1,4 @@
+.venv/
+本地数据/
+__pycache__/
+*.pyc

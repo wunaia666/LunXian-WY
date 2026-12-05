@@ -1,0 +1,1 @@
+{% load ledger_ui %}<div class="metrics">{% for label,value in metrics %}<section class="metric"><div>{{ label }}</div><strong>{{ value|money }}</strong><small>元</small></section>{% endfor %}</div>

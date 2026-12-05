@@ -1,0 +1,101 @@
+from datetime import date
+from io import BytesIO
+
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase
+from django.urls import reverse
+from openpyxl import load_workbook
+
+from .domain import report
+from .importer import commit, preview
+from .models import Access, Audit, Fee, Partner, Payment, Vehicle
+from .views import SOURCE
+
+
+class LedgerChecks(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_user("管理员测试", password="临时验证账号甲74892", is_staff=True)
+        self.member = User.objects.create_user("成员测试", password="临时验证账号乙74892")
+        self.member_access = Access.objects.create(user=self.member)
+        self.client.force_login(self.admin)
+        self.second = Client()
+        self.second.force_login(self.member)
+        self.sell = Partner.objects.create(name="演示销售方")
+        self.day = date(2026, 12, 5)
+
+    def new_vehicle(self, client, number):
+        return client.post(reverse("vehicle-new"), {
+            "number": number, "staff": "试录", "plate": "沪A12345", "loaded": self.day.isoformat(),
+            "downstream": self.sell.pk, "sell_qty": "10", "sell_price": "100", "assigned": self.member.pk,
+        })
+
+    def test_workflow_and_conflict(self):
+        self.assertEqual(self.new_vehicle(self.client, "甲001").status_code, 302)
+        self.assertEqual(self.new_vehicle(self.second, "乙002").status_code, 302)
+        self.assertEqual(Vehicle.objects.count(), 2)
+        car = Vehicle.objects.get(number="甲001")
+        route = reverse("vehicle-edit", args=[car.pk])
+        edit = {"loaded": str(self.day), "downstream": self.sell.pk, "sell_qty": "10", "sell_price": "100", "revision_token": 1}
+        self.assertEqual(self.client.post(route, edit | {"staff": "甲方已保存"}).status_code, 302)
+        response = self.second.post(route, edit | {"staff": "乙方旧副本"})
+        self.assertContains(response, "已被其他成员更新")
+        car.refresh_from_db()
+        self.assertEqual(car.staff, "甲方已保存")
+        fee = car.fees.get()
+        self.assertEqual(fee.cents, 100000)
+        form = {"fee": fee.pk, "actual": str(self.day), "amount": "400", "submit_token": "a"*32}
+        self.assertEqual(self.second.post(reverse("payment-new"), form).status_code, 302)
+        self.assertEqual(self.second.post(reverse("payment-new"), form).status_code, 302)
+        self.assertEqual(self.client.post(reverse("payment-new"), form | {"amount": "-50", "submit_token": "b"*32}).status_code, 302)
+        self.assertEqual(Payment.objects.count(), 2)
+        totals = report(None, self.day, self.sell)["in"]
+        self.assertEqual((totals["due"], totals["cash"], totals["balance"]), (200000, 35000, 165000))
+        res = self.second.get(reverse("partner", args=[self.sell.pk]) + f"?end={self.day}")
+        self.assertContains(res, "650.00")
+        res = self.second.get(reverse("partner-export", args=[self.sell.pk]) + f"?end={self.day}")
+        data = BytesIO(b"".join(res.streaming_content))
+        book = load_workbook(data, read_only=True)
+        self.assertEqual(book.sheetnames, ["款项明细", "滚动余额"])
+        book.close()
+        self.assertGreaterEqual(Audit.objects.count(), 5)
+        self.assertContains(self.second.get(reverse("home")), "我的工作")
+        self.assertContains(self.second.get(reverse("vehicles") + "?mine=1"), "乙002")
+        self.assertContains(self.second.get(reverse("sales")), "业务员统计")
+
+    def test_permissions(self):
+        self.member_access.payments = False
+        self.member_access.save()
+        self.assertEqual(self.second.get(reverse("payment-new")).status_code, 403)
+        self.assertEqual(self.second.get(reverse("imports")).status_code, 403)
+        self.assertEqual(self.second.get(reverse("vehicles")).status_code, 200)
+        self.assertEqual(Client().get(reverse("vehicles")).status_code, 302)
+
+    def test_original_workbook_preview_and_dedup(self):
+        if not SOURCE.is_file():
+            self.skipTest("本机底稿未挂载")
+        first = preview(self.admin, SOURCE.name, SOURCE.read_bytes())
+        self.assertEqual(first.payload["errors"], [])
+        self.assertEqual((len(first.payload["partners"]), len(first.payload["vehicles"]), len(first.payload["payments"])), (14, 2, 4))
+        self.assertEqual(sum(row["flagged"] for row in first.payload["payments"]), 3)
+        additions = commit(first.pk, self.admin, set())
+        self.assertEqual(additions["收付款"], 1)
+        self.assertEqual(additions["暂缓试填"], 3)
+        second = preview(self.admin, SOURCE.name, SOURCE.read_bytes())
+        selected = {row["identity"] for row in second.payload["payments"] if row["flagged"]}
+        more = commit(second.pk, self.admin, selected)
+        self.assertEqual(more["收付款"], 3)
+        source_book = load_workbook(SOURCE, read_only=True, data_only=True)
+        try:
+            sheet = source_book["日期统计"]
+            from openpyxl.utils.datetime import from_excel
+            from ledger.domain import units_to_cents
+            def read_date(cell):
+                value = sheet[cell].value
+                return from_excel(value, source_book.epoch).date() if isinstance(value, (float, int)) else value.date()
+            totals = report(read_date("B4"), read_date("D4"))
+            for direction, key, cell in (("in", "cash", "E7"), ("out", "cash", "G7"),
+                    ("in", "balance", "A10"), ("out", "balance", "C10")):
+                self.assertEqual(totals[direction][key], units_to_cents(sheet[cell].value))
+        finally:
+            source_book.close()

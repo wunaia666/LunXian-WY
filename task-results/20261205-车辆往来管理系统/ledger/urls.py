@@ -1,0 +1,35 @@
+from django.contrib.auth.views import LogoutView, PasswordChangeView
+from django.urls import path, reverse_lazy
+from . import views as v
+
+urlpatterns = [
+    path("", v.home, name="home"),
+    path("账号/登录/", v.LedgerLogin.as_view(), name="login"),
+    path("账号/退出/", LogoutView.as_view(), name="logout"),
+    path("账号/初始化/", v.setup, name="setup"),
+    path("账号/修改密码/", PasswordChangeView.as_view(template_name="密码.html", success_url=reverse_lazy("home")), name="password"),
+    path("车辆/", v.vehicles, name="vehicles"),
+    path("车辆/新增/", v.vehicle_edit, name="vehicle-new"),
+    path("车辆/<int:pk>/", v.vehicle_detail, name="vehicle"),
+    path("车辆/<int:pk>/修改/", v.vehicle_edit, name="vehicle-edit"),
+    path("收付款/", v.payments, name="payments"),
+    path("收付款/登记/", v.payment_edit, name="payment-new"),
+    path("收付款/<int:pk>/修改/", v.payment_edit, name="payment-edit"),
+    path("单位/", v.partners, name="partners"),
+    path("单位/新增/", v.partner_edit, name="partner-new"),
+    path("单位/<int:pk>/", v.partner, name="partner"),
+    path("单位/<int:pk>/修改/", v.partner_edit, name="partner-edit"),
+    path("单位/<int:pk>/导出/", v.export_partner, name="partner-export"),
+    path("期初/登记/", v.opening, name="opening"),
+    path("业务员统计/", v.sales, name="sales"),
+    path("管理/成员/", v.accounts, name="accounts"),
+    path("管理/成员/新增/", v.account_new, name="account-new"),
+    path("管理/成员/<int:pk>/权限/", v.account_edit, name="account-edit"),
+    path("管理/成员/<int:pk>/重置密码/", v.password_reset, name="account-password"),
+    path("管理/导入/", v.imports, name="imports"),
+    path("管理/导入/<int:pk>/", v.imports, name="import-preview"),
+    path("管理/操作记录/", v.audit_log, name="audit"),
+    path("管理/备份/", v.backups, name="backups"),
+    path("管理/备份/<str:name>/", v.backup_download, name="backup-download"),
+    path("界面/样式.css", v.style, name="style"),
+]
