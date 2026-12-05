@@ -99,3 +99,34 @@ class LedgerChecks(TestCase):
                 self.assertEqual(totals[direction][key], units_to_cents(sheet[cell].value))
         finally:
             source_book.close()
+
+
+class FirstRunChecks(TestCase):
+    def test_visible_fields_and_first_click(self):
+        import re
+
+        browser = Client(enforce_csrf_checks=True, HTTP_HOST="127.0.0.1", REMOTE_ADDR="127.0.0.1")
+        setup_url = reverse("setup")
+        form = browser.get(reverse("home"), follow=True)
+        self.assertEqual(form.redirect_chain[-1], (setup_url, 302))
+        for name in ("username", "password1", "password2"):
+            self.assertContains(form, f'name="{name}"')
+        token = browser.cookies["csrftoken"].value
+        invalid = browser.post(setup_url, {"csrfmiddlewaretoken": token, "username": "验收管理员"})
+        self.assertContains(invalid, 'name="password1"')
+        self.assertEqual(get_user_model().objects.count(), 0)
+        created = browser.post(setup_url, {
+            "csrfmiddlewaretoken": token, "username": "验收管理员",
+            "password1": "Ace-Local-9327-Fresh", "password2": "Ace-Local-9327-Fresh",
+        }, follow=True)
+        self.assertContains(created, "我的工作")
+        self.assertContains(created, "新增车辆")
+        self.assertContains(created, "登记收付款")
+        self.assertTrue(get_user_model().objects.get(username="验收管理员").is_staff)
+        for route, required_name in (("vehicle-new", "number"), ("payment-new", "amount"),
+                                     ("partner-new", "name"), ("account-new", "username")):
+            with self.subTest(route=route):
+                page = browser.get(reverse(route))
+                self.assertContains(page, f'name="{required_name}"')
+        links = re.findall(r'<a href="[^"]+"[^>]*>([^<]+)</a>', created.content.decode("utf-8"))
+        self.assertIn("单位对账", links)

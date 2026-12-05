@@ -7,14 +7,15 @@
 <aside class="sidebar">
 <a href="{% url 'home' %}" class="brand"><span class="brand-mark" aria-hidden="true">车</span><span>车辆往来<small>业务管理系统</small></span></a>
 <nav aria-label="业务菜单">
-<a href="{% url 'home' %}" {% if screen == 'home' %}aria-current="page"{% endif %}>工作台</a>
+<a href="{% url 'home' %}" {% if screen == 'home' %}aria-current="page"{% endif %}>我的工作</a>
 <a href="{% url 'vehicles' %}" {% if screen == 'vehicles' or screen == 'vehicle' %}aria-current="page"{% endif %}>车辆业务</a>
 <a href="{% url 'payments' %}" {% if screen == 'payments' %}aria-current="page"{% endif %}>收付款</a>
-<a href="{% url 'partners' %}" {% if screen == 'partners' or screen == 'partner' %}aria-current="page"{% endif %}>单位对账</a>
-<a href="{% url 'sales' %}" {% if screen == 'sales' %}aria-current="page"{% endif %}>业务员统计</a>
-{% if user.is_staff %}<span class="nav-caption">系统管理</span>
+<a href="{% url 'partners' %}" {% if screen == 'partners' or screen == 'partner' or screen == 'sales' %}aria-current="page"{% endif %}>单位对账</a>
+{% if user.is_staff %}<details class="settings-nav"{% if screen == "accounts" or screen == "imports" or screen == "audit" or screen == "backups" %} open{% endif %}>
+<summary>管理设置</summary>
 <a href="{% url 'accounts' %}">成员与权限</a><a href="{% url 'imports' %}">旧账导入</a>
-<a href="{% url 'audit' %}">操作记录</a><a href="{% url 'backups' %}">账本备份</a>{% endif %}
+<a href="{% url 'audit' %}">操作记录</a><a href="{% url 'backups' %}">账本备份</a>
+</details>{% endif %}
 </nav></aside><main class="workspace">
 <div class="top"><span>车辆上下游往来</span><div class="account"><strong>{{ user.first_name|default:user.username }}</strong><a href="{% url 'password' %}">改密码</a><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="ghost">退出</button></form></div></div>
 <div class="content"><h1>{{ title|default:"账户设置" }}</h1>

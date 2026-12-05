@@ -157,6 +157,20 @@ class NewAccountForm(UserCreationForm):
         labels = {"first_name": "姓名或显示名"}
 
 
+class SetupAccountForm(NewAccountForm):
+    class Meta(NewAccountForm.Meta):
+        fields = ("username",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["username"].label = "管理员账号"
+        self.fields["username"].help_text = ""
+        self.fields["password1"].label = "密码"
+        self.fields["password1"].help_text = "至少 10 个字符，请使用不易猜到的密码。"
+        self.fields["password2"].label = "再输一次密码"
+        self.fields["password2"].help_text = ""
+
+
 class AccessForm(forms.ModelForm):
     active = forms.BooleanField(label="允许登录", required=False, initial=True)
 

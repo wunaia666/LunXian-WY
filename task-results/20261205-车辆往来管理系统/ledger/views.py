@@ -23,7 +23,7 @@ from openpyxl import Workbook
 from .backup import make_backup
 from .domain import (DomainError, audit, fee_line, open_fees, report, rolling, save_payment,
                      save_vehicle, snapshot, units_to_cents, vehicle_totals)
-from .forms import AccessForm, EXTRA_LABELS, NewAccountForm, OpeningForm, PartnerForm, PaymentForm, VehicleForm
+from .forms import AccessForm, EXTRA_LABELS, NewAccountForm, OpeningForm, PartnerForm, PaymentForm, SetupAccountForm, VehicleForm
 from .importer import commit, preview
 from .models import Access, Audit, Fee, ImportPreview, Partner, Payment, Vehicle
 
@@ -56,8 +56,16 @@ def render_page(request, title, **context):
     return render(request, context.pop("template", "页面.html"), context)
 
 
-def simple_form(request, title, form, **context):
-    return render_page(request, title, template="表单.html", form=form, **context)
+def simple_form(request, title, form, groups=(), **context):
+    fields = form.visible_fields()
+    grouped_names = {name for _, names in groups for name in names}
+    sections = []
+    for label, names in groups:
+        members = [field for field in fields if field.name in names]
+        if members:
+            sections.append(dict(title=label, fields=members, has_errors=any(field.errors for field in members)))
+    return render_page(request, title, template="表单.html", form=form,
+        main_fields=[field for field in fields if field.name not in grouped_names], sections=sections, **context)
 
 
 def conflict(form, error):
@@ -141,7 +149,7 @@ def setup(request):
         raise PermissionDenied
     if User.objects.exists():
         return redirect("login")
-    form = NewAccountForm(request.POST or None)
+    form = SetupAccountForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             if User.objects.exists():
@@ -153,16 +161,16 @@ def setup(request):
             audit(obj, "初始化管理员", obj.username)
         login(request, obj)
         return redirect("home")
-    return simple_form(request, "创建首个管理员", form, help_text="首次开启时设置本机管理员账号。", submit="创建管理员")
+    return simple_form(request, "设置管理员账号", form, help_text="首次使用只需设置一次。", submit="创建账号并进入")
 
 
 @login_required
 def home(request):
     start, end = period(request)
-    return render_page(request, "工作台", screen="home", metrics=metrics(report(start, end)),
-        recent=Vehicle.objects.select_related("downstream", "assigned")[:8],
+    return render_page(request, "我的工作", screen="home", metrics=metrics(report(start, end)),
         my_vehicles=Vehicle.objects.filter(assigned=request.user).count(),
-        my_payments=Payment.objects.filter(assigned=request.user).count(), **date_context(start, end))
+        my_payments=Payment.objects.filter(assigned=request.user).count(),
+        show_summary=any(key in request.GET for key in ("start", "end")), **date_context(start, end))
 
 
 @login_required
@@ -208,7 +216,12 @@ def vehicle_edit(request, pk=None):
             messages.success(request, "车辆业务已保存。")
             return redirect("vehicle", pk=item.pk)
     return simple_form(request, "修改车辆业务" if pk else "新增车辆业务", form,
-        wide=True, cancel=reverse("vehicle", args=[pk]) if pk else reverse("vehicles"), extra_names=[n for n, _ in EXTRA_LABELS])
+        wide=True, cancel=reverse("vehicle", args=[pk]) if pk else reverse("vehicles"),
+        groups=(
+            ("返款及单独入账日期", {"upstream_rebate_partner", "downstream_rebate_partner",
+                "upstream_rebate", "downstream_rebate", "freight_date", "upstream_rebate_date", "downstream_rebate_date"}),
+            ("其他车辆、司机与票据资料", {name for name, _ in EXTRA_LABELS}),
+        ))
 
 
 @login_required
@@ -243,7 +256,8 @@ def payment_edit(request, pk=None):
         else:
             messages.success(request, "收付款已保存。")
             return redirect("partner", pk=saved.fee.partner_id)
-    return simple_form(request, "修改收付款" if pk else "登记收付款", form, cancel=reverse("payments"))
+    return simple_form(request, "修改收付款" if pk else "登记收付款", form, cancel=reverse("payments"),
+        groups=(("凭证及备注", {"reference", "note"}),))
 
 
 @login_required

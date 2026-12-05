@@ -1,0 +1,10 @@
+<div class="fields{% if not wide %} one{% endif %}">
+{% for field in fields %}
+<div class="field">
+<label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="required"> *</span>{% endif %}</label>
+{{ field }}
+{% if field.help_text %}<div class="muted help">{{ field.help_text }}</div>{% endif %}
+{{ field.errors }}
+</div>
+{% endfor %}
+</div>
