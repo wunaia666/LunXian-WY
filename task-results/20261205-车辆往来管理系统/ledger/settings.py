@@ -13,9 +13,15 @@ except FileExistsError:
     pass
 SECRET_KEY = secret_path.read_text(encoding="utf-8").strip()
 PRIVATE_HOST = os.environ.get("LEDGER_PRIVATE_HOST", "").strip().lower()
+LAN_MODE = os.environ.get("LEDGER_LAN_MODE", "").lower() in ("1", "true", "yes")
+LAN_IP = os.environ.get("LEDGER_LAN_IP", "").strip()
 DEBUG = False
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"] + ([PRIVATE_HOST] if PRIVATE_HOST else [])
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"] + ([PRIVATE_HOST] if PRIVATE_HOST else []) + ([LAN_IP] if LAN_IP else [])
+if LAN_MODE:
+    ALLOWED_HOSTS.append("*")
 CSRF_TRUSTED_ORIGINS = [f"https://{PRIVATE_HOST}"] if PRIVATE_HOST else []
+if LAN_MODE and LAN_IP:
+    CSRF_TRUSTED_ORIGINS.append(f"http://{LAN_IP}")
 if PRIVATE_HOST:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = bool(PRIVATE_HOST)
