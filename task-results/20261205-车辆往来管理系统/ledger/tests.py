@@ -30,6 +30,29 @@ class LedgerChecks(TestCase):
             "downstream": self.sell.pk, "sell_qty": "10", "sell_price": "100", "assigned": self.member.pk,
         })
 
+    def test_full_workbook_export(self):
+        route = reverse("ledger-export")
+        self.assertEqual(Client().get(route).status_code, 302)
+        self.assertEqual(self.second.get(route).status_code, 403)
+        self.assertContains(self.client.get(reverse("home")), "导出全部台账")
+        self.assertNotContains(self.second.get(reverse("home")), "导出全部台账")
+        self.assertEqual(self.new_vehicle(self.second, "001").status_code, 302)
+        fee = Fee.objects.get()
+        Payment.objects.create(fee=fee, actual=self.day, cents=12345,
+                               reference="0001", note="=1+1", author=self.member)
+        response = self.client.get(route)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(".xlsx", response["Content-Disposition"])
+        with BytesIO(b"".join(response.streaming_content)) as content:
+            book = load_workbook(content)
+        self.assertEqual(book.sheetnames, ["车辆明细", "往来款项", "收付款", "往来单位"])
+        self.assertEqual(book["车辆明细"]["A2"].value, "001")
+        self.assertEqual(book["往来款项"]["I2"].value, 876.55)
+        self.assertEqual(book["收付款"]["F2"].value, "0001")
+        self.assertEqual(book["收付款"]["H2"].data_type, "s")
+        self.assertEqual(book["往来单位"]["A2"].value, self.sell.name)
+        self.assertTrue(all(sheet.freeze_panes == "A2" for sheet in book.worksheets))
+
     def test_workflow_and_conflict(self):
         self.assertEqual(self.new_vehicle(self.client, "甲001").status_code, 302)
         self.assertEqual(self.new_vehicle(self.second, "乙002").status_code, 302)

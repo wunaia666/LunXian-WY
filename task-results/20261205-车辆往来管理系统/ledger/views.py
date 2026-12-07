@@ -26,6 +26,7 @@ from openpyxl import Workbook
 from .backup import make_backup
 from .domain import (DomainError, audit, fee_line, open_fees, report, rolling, save_payment,
                      save_vehicle, snapshot, summarize_accounts, units_to_cents, vehicle_totals)
+from .exporter import export_ledger
 from .forms import (
     AccessForm, AdminRecoveryPasswordForm, EXTRA_LABELS, LedgerLoginForm, NewAccountForm,
     OpeningForm, PartnerForm, PaymentForm, SetupAccountForm, VehicleForm,
@@ -384,6 +385,13 @@ def opening(request):
             messages.success(request, "期初余额已保存。")
             return redirect("partner", pk=fee.partner_id)
     return simple_form(request, "登记期初余额", form, cancel=reverse("partners"))
+
+
+@never_cache
+@manager
+def export_all(request):
+    filename = f"车辆往来全部台账_{timezone.localdate()}.xlsx"
+    return FileResponse(export_ledger(), as_attachment=True, filename=filename)
 
 
 @login_required

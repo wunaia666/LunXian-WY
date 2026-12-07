@@ -3,6 +3,7 @@ from . import views as v
 
 urlpatterns = [
     path("", v.home, name="home"),
+    path("台账/导出/", v.export_all, name="ledger-export"),
     path("账号/登录/", v.LedgerLogin.as_view(), name="login"),
     path("账号/退出/", v.LedgerLogout.as_view(), name="logout"),
     path("账号/初始化/", v.setup, name="setup"),

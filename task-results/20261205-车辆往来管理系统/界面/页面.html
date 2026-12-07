@@ -1,6 +1,7 @@
 {% extends "基础.html" %}{% load ledger_ui %}
 {% block body %}
 {% if screen == "home" %}
+{% if user.is_staff %}<div class="actions"><a class="button" href="{% url 'ledger-export' %}">导出全部台账</a></div>{% endif %}
 {% include "日期.html" %}
 {% include "金额.html" %}
 <h2>我的工作</h2>
