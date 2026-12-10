@@ -1,0 +1,34 @@
+{% extends "基础.html" %}{% load ledger_ui %}
+{% block body %}
+<div class="toolbar spread">
+  {% include "日期.html" %}
+  <a class="button" href="{% url 'statement-download' %}?start={{ start }}&amp;end={{ end }}">导出总统计表</a>
+</div>
+<p class="muted">日期留空表示该侧不限。应收应付按入账日汇总，实收实付按收付款日期汇总。每笔实结累计到结束日。</p>
+<section class="panel compact"><div class="table-wrap">
+  <table>
+  <caption>期间新增与实际收付款（元）</caption>
+  <thead><tr>{% for label,value in figures|slice:":5" %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+  <tbody><tr>{% for label,value in figures|slice:":5" %}<td class="number">{{ value|money }}</td>{% endfor %}</tr></tbody>
+  </table>
+  <table>
+  <caption>截至结束日的余额（元）</caption>
+  <thead><tr>{% for label,value in figures|slice:"5:" %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+  <tbody><tr>{% for label,value in figures|slice:"5:" %}<td class="number">{{ value|money }}</td>{% endfor %}</tr></tbody>
+  </table>
+</div></section>
+<h2>有余额的款项明细（{{ page.paginator.count }} 笔）</h2>
+<section class="panel compact"><div class="table-wrap"><table>
+  <thead><tr><th scope="col">款项编号</th><th scope="col">入账日期</th><th scope="col">方向</th><th scope="col">费用项目</th><th scope="col">往来单位</th><th scope="col">车牌号</th><th scope="col" class="number">应计（元）</th><th scope="col" class="number">截至实结（元）</th><th scope="col" class="number">未结余额（元）</th><th scope="col" class="number">预收预付（元）</th><th scope="col">原始记录</th></tr></thead>
+  <tbody>{% for line in lines %}{% with fee=line.fee %}
+    <tr><td>{{ fee.key }}</td><td>{{ fee.booked|date:"Y-m-d" }}</td><td>{{ fee.get_direction_display }}</td><td>{{ fee.get_kind_display }}</td>
+    <td><a href="{% url 'partner' fee.partner_id %}?start={{ start }}&amp;end={{ detail_end }}">{{ fee.partner }}</a></td><td>{{ fee.vehicle.plate|default:"—" }}</td>
+    <td class="number">{{ fee.cents|money }}</td><td class="number">{{ line.settled|money }}</td><td class="number">{{ line.remaining|money }}</td><td class="number">{{ line.advance|money }}</td>
+    <td>{% if fee.vehicle_id %}<a class="record-link" href="{% url 'vehicle' fee.vehicle_id %}">{{ fee.vehicle.number }}</a>
+      {% include "车辆操作.html" with vehicle_id=fee.vehicle_id number=fee.vehicle.number %}
+    {% elif can_payment and fee.kind == "opening" %}
+      <div class="row-actions"><a href="{% url 'opening-edit' fee.pk %}">修改期初</a><a class="danger-link" href="{% url 'opening-delete' fee.pk %}">删除期初</a></div>
+    {% else %}—{% endif %}</td></tr>
+  {% endwith %}{% empty %}<tr><td colspan="11" class="empty">该日期范围内没有未结或预收预付的款项。</td></tr>{% endfor %}</tbody>
+</table></div>{% include "分页.html" %}</section>
+{% endblock %}

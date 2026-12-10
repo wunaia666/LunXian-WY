@@ -1,0 +1,164 @@
+{% extends "基础.html" %}{% load ledger_ui %}
+{% block body %}
+{% if screen == "home" %}
+<div class="actions">
+  <a class="button" href="{% url 'statement' %}?start={{ start }}&amp;end={{ end }}">查看总统计表</a>
+  <a class="button" href="{% url 'dashboard-download' %}?start={{ start }}&amp;end={{ end }}">导出看板统计</a>
+  {% if user.is_staff %}<a class="button" href="{% url 'ledger-export' %}">导出全部台账</a>{% endif %}
+</div>
+{% include "日期.html" %}
+{% include "金额.html" %}
+<h2>我的工作</h2>
+<div class="job-cards">
+<section class="panel job-card">
+<div class="section-head"><h2>车辆业务</h2><span class="muted">我负责 {{ my_vehicles }} 笔</span></div>
+<div class="actions">{% if can_vehicle %}<a class="primary" href="{% url 'vehicle-new' %}">新增车辆</a>{% endif %}
+<a class="button" href="{% url 'vehicles' %}?mine=1">看我负责的</a></div></section>
+<section class="panel job-card">
+<div class="section-head"><h2>收付款</h2><span class="muted">我负责 {{ my_payments }} 笔</span></div>
+<div class="actions">{% if can_payment %}<a class="primary" href="{% url 'payment-new' %}">登记收付款</a>{% endif %}
+<a class="button" href="{% url 'payments' %}?mine=1">看我负责的</a></div></section>
+</div>
+<div class="dashboard-panels">
+<section class="panel compact dashboard-panel">
+  <div class="section-head"><h2>往来单位未结余额</h2><span>截至 {{ end }}</span></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>编号</th><th>往来单位</th><th>业务员</th><th>应收未收</th><th>应付未付</th><th>预收／多收</th><th>预付／多付</th><th>查询日实收</th><th>查询日实付</th><th>未结款项</th><th>账页入口</th></tr></thead>
+    <tbody>{% for row in unit_balances %}
+    <tr><td>{{ forloop.counter }}</td><td>{{ row.partner.name }}</td><td>{{ row.staff_names|default:"—" }}</td>
+      <td class="number">{{ row.receivable|money }}</td><td class="number">{{ row.payable|money }}</td>
+      <td class="number">{{ row.prepaid_in|money }}</td><td class="number">{{ row.prepaid_out|money }}</td>
+      <td class="number">{{ row.day_in|money }}</td><td class="number">{{ row.day_out|money }}</td><td>{{ row.count }}</td>
+      <td><a href="{% url 'partner' row.partner.pk %}?end={{ end }}" aria-label="查看{{ row.partner.name }}账页">查看</a></td></tr>
+    {% empty %}<tr><td colspan="11" class="empty">还没有往来单位。</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel compact dashboard-panel" aria-labelledby="dashboard-journal">
+  <div class="section-head">
+    <h2 id="dashboard-journal">银行收付款明细</h2>
+    <div class="actions">
+      {% if can_payment %}<a class="primary" href="{% url 'payment-new' %}">登记收付款</a>{% endif %}
+      <a href="{% url 'payments' %}?start={{ start }}&amp;end={{ end }}">查看全部流水</a>
+    </div>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>日期</th><th>银行</th><th>收付款单位</th><th>收款／付款</th><th>金额（元）</th>{% if can_payment %}<th>操作</th>{% endif %}</tr></thead>
+    <tbody>{% for item in journal_page %}
+      <tr><td>{{ item.actual|date:"Y-m-d" }}</td><td>{{ item.bank|default:"未登记" }}</td><td><a href="{% url 'partner' item.fee.partner_id %}">{{ item.fee.partner }}</a></td>
+      <td>{{ item.fee.direction|cash_direction:item.cents }}</td><td class="number">{{ item.cents|cash_amount|money }}</td>
+      {% if can_payment %}<td><div class="row-actions"><a href="{% url 'payment-edit' item.pk %}">修改</a><a class="danger-link" href="{% url 'payment-delete' item.pk %}">删除</a></div></td>{% endif %}</tr>
+    {% empty %}<tr><td colspan="{% if can_payment %}6{% else %}5{% endif %}" class="empty">该期间暂无收付款。</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% include "分页.html" with page=journal_page parameters=journal_parameters page_key="journal" %}
+</section>
+</div>
+<div class="actions">
+  <a class="button" href="{% url 'vehicle-summary' %}">车辆汇总明细表</a>
+  <a class="button" href="{% url 'partners' %}">单位对账</a>
+</div>
+{% elif screen == "vehicles" or screen == "payments" or screen == "partners" %}
+<div class="toolbar spread"><form method="get" class="toolbar"><input type="search" name="q" value="{{ q }}" aria-label="搜索" placeholder="{% if screen == 'vehicles' %}编号、车牌、业务员或单位{% elif screen == 'payments' %}款项编号、单位、银行或凭证{% else %}往来单位名称{% endif %}">
+{% if screen != "partners" %}{% include "明细筛选.html" %}{% endif %}
+{% if screen == "payments" %}<label>银行<select name="bank"><option value="">全部银行</option>{% for name in banks %}<option{% if bank == name %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>{% endif %}
+<button class="button">搜索</button></form><div class="actions">
+{% if screen == 'vehicles' %}
+  {% if can_vehicle %}<a class="primary" href="{% url 'vehicle-new' %}">新增车辆</a>{% endif %}
+  <a class="button" href="{% url 'vehicle-summary' %}?{{ parameters }}">查看汇总明细</a>
+  <a class="button" href="{% url 'vehicle-download' %}?{{ parameters }}">导出车辆明细</a>
+{% endif %}
+{% if screen == 'payments' %}
+  {% if can_payment %}<a class="primary" href="{% url 'payment-new' %}">登记收付款</a><a class="button" href="{% url 'opening' %}">登记期初余额</a>{% endif %}
+  <a class="button" href="{% url 'openings' %}">查看期初余额</a>
+  <a class="button" href="{% url 'payment-download' %}?{{ parameters }}">导出银行收付款</a>
+{% endif %}
+{% if screen == 'partners' %}{% if can_partner %}<a class="primary" href="{% url 'partner-new' %}">新增单位</a>{% endif %}<a class="button" href="{% url 'sales' %}">业务员查询</a><a class="button" href="{% url 'partners-download' %}?{{ parameters }}">导出单位目录</a>{% endif %}</div></div>
+<section class="panel compact"><div class="table-wrap"><table>
+{% if screen == "vehicles" %}
+<thead><tr>
+  <th scope="col">业务编号</th><th scope="col">操作</th><th scope="col">装车日期</th><th scope="col">车牌</th><th scope="col">业务员</th>
+  <th scope="col" class="number">押车费（元）</th><th scope="col">备注</th>
+  <th scope="col">进货单位</th><th scope="col">销售单位</th><th scope="col">负责成员</th><th scope="col" class="number">毛利（元）</th>
+</tr></thead>
+<tbody>
+{% for item in page %}
+<tr>
+  <td><a class="record-link" href="{% url 'vehicle' item.pk %}">{{ item.number }}</a></td>
+  <td>{% include "车辆操作.html" with vehicle_id=item.pk number=item.number %}</td>
+  <td>{{ item.loaded|date:"Y-m-d" }}</td><td>{{ item.plate|default:"—" }}</td><td>{{ item.staff|default:"—" }}</td>
+  <td class="number">{% if item.detention_fee is not None %}{{ item.detention_fee|floatformat:2 }}{% else %}—{% endif %}</td>
+  <td>{% if item.note %}<span title="{{ item.note }}">{{ item.note|truncatechars:32 }}</span>{% else %}—{% endif %}</td>
+  <td>{{ item.upstream|default:"—" }}</td><td>{{ item.downstream|default:"—" }}</td>
+  <td>{% if item.assigned %}{{ item.assigned.first_name|default:item.assigned.username }}{% else %}—{% endif %}</td>
+  <td class="number">{{ item.margin|money }}</td>
+</tr>
+{% empty %}<tr><td colspan="11" class="empty">暂无匹配的车辆业务。</td></tr>{% endfor %}
+</tbody>
+{% elif screen == "payments" %}
+<thead><tr><th>实际日期</th><th>银行</th><th>单位</th><th>款项编号</th><th>方向</th><th class="number">金额（元）</th><th>凭证</th><th>负责成员</th><th>操作</th></tr></thead><tbody>
+{% for item in page %}<tr><td>{{ item.actual|date:"Y-m-d" }}</td><td>{{ item.bank|default:"未登记" }}</td><td><a href="{% url 'partner' item.fee.partner_id %}">{{ item.fee.partner }}</a></td><td>{{ item.fee.key }}</td><td>{{ item.fee.get_direction_display }}</td><td class="number">{{ item.cents|money }}</td><td>{{ item.reference|default:"—" }}</td><td>{% if item.assigned %}{{ item.assigned.first_name|default:item.assigned.username }}{% else %}—{% endif %}</td><td>{% if can_payment %}<div class="row-actions"><a href="{% url 'payment-edit' item.pk %}">修改</a><a class="danger-link" href="{% url 'payment-delete' item.pk %}">删除</a></div>{% endif %}</td></tr>{% empty %}<tr><td colspan="9" class="empty">暂无匹配的收付款。</td></tr>{% endfor %}</tbody>
+{% else %}
+<thead><tr><th>单位名称</th><th>备注</th><th>操作</th></tr></thead><tbody>
+{% for item in page %}<tr><td><a href="{% url 'partner' item.pk %}">{{ item.name }}</a></td><td>{{ item.note|default:"—" }}</td><td><a href="{% url 'partner' item.pk %}">对账</a> {% if can_partner %}<a href="{% url 'partner-edit' item.pk %}">编辑资料</a> <a href="{% url 'partner-delete' item.pk %}">删除</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="3" class="empty">暂无匹配的往来单位。</td></tr>{% endfor %}</tbody>{% endif %}</table></div>{% include "分页.html" %}</section>
+{% elif screen == "vehicle" %}
+<div class="toolbar spread"><a class="button" href="{% url 'vehicles' %}">返回列表</a>{% if can_vehicle %}<div class="actions"><a class="primary" href="{% url 'vehicle-edit' vehicle.pk %}">修改车辆业务</a><a class="button" href="{% url 'vehicle-delete' vehicle.pk %}">删除车辆业务</a></div>{% endif %}</div>
+<section class="panel"><dl class="details"><div><dt>车牌</dt><dd>{{vehicle.plate|default:"—"}}</dd></div><div><dt>业务员</dt><dd>{{vehicle.staff|default:"—"}}</dd></div><div><dt>装车日期</dt><dd>{{vehicle.loaded|date:"Y-m-d"}}</dd></div><div><dt>卸车日期</dt><dd>{{vehicle.unloaded|date:"Y-m-d"|default:"—"}}</dd></div><div><dt>进货单位</dt><dd>{{vehicle.upstream|default:"—"}}</dd></div><div><dt>销售单位</dt><dd>{{vehicle.downstream|default:"—"}}</dd></div><div><dt>运输单位</dt><dd>{{vehicle.carrier|default:"—"}}</dd></div><div><dt>负责成员</dt><dd>{% if vehicle.assigned %}{{ vehicle.assigned.first_name|default:vehicle.assigned.username }}{% else %}—{% endif %}</dd></div>
+<div><dt>押车费（元）</dt><dd>{{ vehicle.detention_fee|default_if_none:"—" }}</dd></div>
+<div><dt>备注</dt><dd>{{ vehicle.note|default:"—"|linebreaksbr }}</dd></div>
+{% for label,value in detail_metrics %}<div><dt>{{label}}（元）</dt><dd class="number">{{value|money}}</dd></div>{% endfor %}</dl>
+{% if vehicle.extras.pending_partners %}<p class="notice error">原表中有待匹配的往来单位。{{ vehicle.extras.pending_partners }}</p>{% endif %}{% if extras %}<details><summary>车辆、司机和票据资料</summary><dl class="details">{% for label,value in extras %}<div><dt>{{label}}</dt><dd>{{value}}</dd></div>{% endfor %}</dl></details>{% endif %}</section>
+<h2>相关款项</h2>{% include "款项.html" %}
+{% elif screen == "partner" %}
+{% include "对账单内容.html" with embedded=True %}
+<div class="partner-detail">
+<div class="toolbar spread"><a class="button" href="{% url 'partners' %}">返回单位</a><div class="actions">{% if can_payment %}<a class="primary" href="{% url 'payment-new' %}?partner={{ partner.pk }}">登记收付款</a><a class="button" href="{% url 'opening' %}?partner={{partner.pk}}">登记期初余额</a>{% endif %}<a class="button" href="{% url 'partner-export' partner.pk %}?start={{start}}&amp;end={{end}}">导出对账表</a><a class="button" href="{% url 'partner-reconciliation' partner.pk %}?start={{ start }}&amp;end={{ end }}">单独打开对账单</a>{% if can_partner %}<a class="button" href="{% url 'partner-edit' partner.pk %}">编辑资料</a><a class="button" href="{% url 'partner-delete' partner.pk %}">删除单位</a>{% endif %}</div></div>
+{% include "金额.html" %}<h2>往来款项</h2>{% include "款项.html" %}
+<section class="panel"><h2>实际收付款明细</h2><div class="table-wrap"><table>
+<thead><tr><th>实际收付日期</th><th>银行</th><th>款项编号</th><th>方向</th><th class="number">金额（元）</th><th>凭证或流水号</th><th>备注</th>{% if can_payment %}<th>操作</th>{% endif %}</tr></thead>
+<tbody>{% for item in cash_page %}
+<tr><td>{{ item.actual|date:"Y-m-d" }}</td><td>{{ item.bank|default:"未登记" }}</td><td>{{ item.fee.key }}</td><td>{{ item.fee.get_direction_display }}</td><td class="number">{{ item.cents|money }}</td><td>{{ item.reference|default:"—" }}</td><td>{{ item.note|default:"—" }}</td>{% if can_payment %}<td><div class="row-actions"><a href="{% url 'payment-edit' item.pk %}">修改</a><a class="danger-link" href="{% url 'payment-delete' item.pk %}">删除</a></div></td>{% endif %}</tr>
+{% empty %}<tr><td colspan="{% if can_payment %}8{% else %}7{% endif %}" class="empty">这个日期范围内暂无收付款记录。</td></tr>{% endfor %}</tbody>
+</table></div></section>{% include "分页.html" with page=cash_page parameters=cash_parameters page_key="cash" %}
+<section class="panel"><h2>滚动余额</h2><div class="table-wrap"><table><thead><tr><th>日期</th><th>款项编号</th><th>类型</th><th class="number">余额变动（元）</th><th class="number">应收滚动（元）</th><th class="number">应付滚动（元）</th></tr></thead><tbody>
+{% for day,key,label,change,inbound,outbound in flows %}<tr><td>{{day|date:"Y-m-d"}}</td><td>{{key}}</td><td>{{label}}</td><td class="number">{{change|money}}</td><td class="number">{{inbound|money}}</td><td class="number">{{outbound|money}}</td></tr>{% empty %}<tr><td colspan="6" class="empty">这个日期范围内暂无流水。</td></tr>{% endfor %}</tbody></table></div>{% include "分页.html" with page=flows parameters=flow_parameters page_key="flow" %}</section>
+</div>
+{% elif screen == "sales" %}
+{% include "日期.html" %}
+<div class="actions"><a class="button" href="{% url 'sales-download' %}?{{ parameters }}">导出业务员统计</a></div>
+<section class="panel compact"><div class="table-wrap"><table>
+<thead><tr><th scope="col">统计对象</th><th scope="col">销售车次</th><th scope="col">销售吨数（吨）</th><th scope="col">销售应收（元）</th><th scope="col">累计实收（元）</th><th scope="col">未收余额（元）</th><th scope="col">预收／多收（元）</th></tr></thead>
+<tbody><tr><td>{{ selected_staff|default:"全部业务员" }}</td><td>{{ sale_totals.count }}</td><td>{{ sale_totals.tonnes }}</td><td>{{ sale_totals.due|money }}</td><td>{{ sale_totals.settled|money }}</td><td>{{ sale_totals.remaining|money }}</td><td>{{ sale_totals.advance|money }}</td></tr></tbody>
+</table></div></section>
+<p class="muted">按销售入账日筛选。累计实收、未收余额和预收金额结算到所选结束日。</p>
+{% include "金额.html" %}
+<section class="panel compact"><div class="table-wrap"><table><thead><tr><th>业务编号</th><th>操作</th><th>业务员</th><th>销售单位</th><th>业务日期</th><th>车牌号</th><th class="number">销售吨数</th><th class="number">销售应收（元）</th><th class="number">累计实收（元）</th><th class="number">未收（元）</th><th class="number">预收（元）</th><th class="number">上游成本（元）</th><th class="number">下游收入（元）</th><th class="number">毛利（元）</th></tr></thead><tbody>
+{% for item in page %}<tr><td><a class="record-link" href="{% url 'vehicle' item.pk %}">{{item.number}}</a></td><td>{% include "车辆操作.html" with vehicle_id=item.pk number=item.number %}</td><td>{{item.staff}}</td><td>{{item.downstream|default:"—"}}</td><td>{{item.unloaded|default:item.loaded|date:"Y-m-d"}}</td><td>{{ item.plate|default:"—" }}</td><td class="number">{{ item.sell_qty|default_if_none:"—" }}</td><td class="number">{% if item.sale %}{{ item.sale.fee.cents|money }}{% else %}—{% endif %}</td><td class="number">{% if item.sale %}{{ item.sale.settled|money }}{% else %}—{% endif %}</td><td class="number">{% if item.sale %}{{ item.sale.remaining|money }}{% else %}—{% endif %}</td><td class="number">{% if item.sale %}{{ item.sale.advance|money }}{% else %}—{% endif %}</td>{% for total in item.totals %}<td class="number">{{total|money}}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="14" class="empty">这个筛选范围内暂无车辆业务。</td></tr>{% endfor %}</tbody></table></div>{% include "分页.html" %}</section>
+{% elif screen == "accounts" %}
+<div class="toolbar spread">
+<form method="get" class="toolbar"><input type="search" name="q" value="{{ q }}" placeholder="账号或显示名" aria-label="查询账号"><button class="button">查询账号</button></form>
+<a class="primary" href="{% url 'account-new' %}">新增成员</a>
+</div>
+<section class="panel compact"><div class="table-wrap"><table><thead><tr><th>账号</th><th>显示名</th><th>账号状态</th><th>最近登录</th><th>分工</th><th>操作</th></tr></thead><tbody>
+{% for item in page %}<tr><td>{{item.username}}</td><td>{{item.first_name|default:"—"}}</td><td>{% if item.is_active %}可登录{% else %}已停用{% endif %}</td><td>{{ item.last_login|date:"Y-m-d H:i"|default:"—" }}</td><td>{% if item.is_staff %}管理员{% else %}{% if item.ledger_access.vehicles %}车辆录入　{% endif %}{% if item.ledger_access.payments %}收付款　{% endif %}{% if item.ledger_access.partners %}单位资料{% endif %}{% endif %}</td><td>{% if not item.is_staff %}<a href="{% url 'account-edit' item.pk %}">调整权限</a>　<a href="{% url 'account-password' item.pk %}">重置密码</a>{% elif item.pk == user.pk %}<a href="{% url 'password' %}">修改本人密码</a>{% endif %}</td></tr>{% empty %}<tr><td class="empty" colspan="6">没有找到匹配的账号。</td></tr>{% endfor %}</tbody></table></div>{% include "分页.html" %}</section>
+{% elif screen == "imports" %}
+{% if batch %}
+<section class="panel"><h2>{{batch.filename}}</h2><p>单位 {{batch.payload.partners|length}} 个，车辆 {{batch.payload.vehicles|length}} 笔，期初 {{batch.payload.opening|length}} 笔，收付款 {{batch.payload.payments|length}} 笔。</p>
+{% for error in batch.payload.errors %}<div class="notice error">{{ error }}</div>{% endfor %}{% for warning in batch.payload.warnings %}<div class="notice">{{ warning }}</div>{% endfor %}
+{% if batch.committed %}<p>本次预览已处理。</p>{% else %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="commit">
+<details><summary>查看单位、车辆和期初明细</summary><ul class="plain">{% for name in batch.payload.partners %}<li>{{ name }}</li>{% endfor %}{% for item in batch.payload.vehicles %}<li>车辆 {{ item.number }}<span>{{ item.loaded }}　{{ item.plate }}</span></li>{% endfor %}{% for item in batch.payload.opening %}<li>{{ item.partner }}　{{ item.key }}<span>{{ item.cents|money }} 元</span></li>{% endfor %}</ul></details><h3>收付款导入清单</h3><p class="muted">带试填标记的记录默认暂缓，勾选后随本批导入。</p><div class="table-wrap"><table><thead><tr><th>来源</th><th>单位</th><th>款项</th><th>日期</th><th class="number">金额（元）</th><th>凭证和备注</th><th>处理</th></tr></thead><tbody>
+{% for item in batch.payload.payments %}<tr><td>{{item.row}}</td><td>{{item.partner}}</td><td>{{item.key}}</td><td>{{item.actual}}</td><td class="number">{{item.cents|money}}</td><td>{{item.reference}} {{item.note}}</td><td>{% if item.flagged %}<label class="inline"><input type="checkbox" name="include" value="{{item.identity}}">确认入账</label>{% else %}随本批导入{% endif %}</td></tr>{% empty %}<tr><td colspan="7">没有收付款行。</td></tr>{% endfor %}
+</tbody></table></div>{% if not batch.payload.errors %}<div class="actions"><button class="primary">确认导入</button><a class="button" href="{% url 'imports' %}">返回</a></div>{% endif %}</form>{% endif %}</section>
+{% else %}
+<section class="panel"><h2>选择台账</h2><p class="muted">预览后再确认写入，重复导入会跳过已有记录。</p>
+{% if has_source %}<form class="toolbar" method="post">{% csrf_token %}<input type="hidden" name="action" value="default"><button class="primary">预览现有完整台账</button></form>{% endif %}
+<form method="post" enctype="multipart/form-data" class="toolbar">{% csrf_token %}<input type="hidden" name="action" value="upload"><input type="file" name="workbook" accept=".xlsx" aria-label="选择台账文件" required><button class="button">预览此文件</button></form></section>
+{% endif %}
+{% if previous %}<section class="panel"><h2>最近预览</h2><ul class="plain">{% for item in previous %}<li><a href="{% url 'import-preview' item.pk %}">{{item.filename}}</a><span>{{item.created_at|date:"m-d H:i"}}　{% if item.committed %}已处理{% else %}待确认{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+{% elif screen == "audit" %}
+{% include "日期.html" %}
+<section class="panel compact"><div class="table-wrap"><table><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>记录</th><th>变更细节</th></tr></thead><tbody>
+{% for row in page %}<tr><td>{{row.happened|date:"Y-m-d H:i:s"}}</td><td>{{row.user.first_name|default:row.user.username}}</td><td>{{row.action}}</td><td>{{row.item}}</td><td><details><summary>查看前后值</summary><p>修改前 {{row.before}}</p><p>修改后 {{row.after}}</p></details></td></tr>{% empty %}<tr><td colspan="5" class="empty">暂无操作记录。</td></tr>{% endfor %}</tbody></table></div>{% include "分页.html" %}</section>
+{% elif screen == "backups" %}
+<section class="panel"><h2>数据库备份</h2><p class="muted">服务运行期间每天自动备份一次，也可以立即备份。</p><form method="post">{% csrf_token %}<button class="primary">立即备份</button></form><ul class="plain">{% for item in backups %}<li><span>{{item.name}}</span><a href="{% url 'backup-download' item.name %}">下载</a></li>{% empty %}<li>暂无备份。</li>{% endfor %}</ul></section>
+{% endif %}
+{% endblock %}

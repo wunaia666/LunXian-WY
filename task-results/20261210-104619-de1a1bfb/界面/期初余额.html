@@ -1,0 +1,14 @@
+{% extends "基础.html" %}
+{% block body %}
+<div class="toolbar spread">
+  <form method="get" class="toolbar">
+    <input type="search" name="q" value="{{ q }}" aria-label="搜索期初余额" placeholder="期初编号或单位">
+    <label>开始日期<input name="start" type="date" value="{{ start }}"></label>
+    <label>截止日期<input name="end" type="date" value="{{ end }}"></label>
+    <button class="button">搜索</button>
+  </form>
+  <div class="actions">{% if can_payment %}<a class="primary" href="{% url 'opening' %}">登记期初余额</a>{% endif %}
+    <a class="button" href="{% url 'payments' %}">返回收付款</a></div>
+</div>
+{% include "款项.html" %}
+{% endblock %}

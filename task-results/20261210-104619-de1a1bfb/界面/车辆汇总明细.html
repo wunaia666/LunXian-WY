@@ -1,0 +1,36 @@
+{% extends "基础.html" %}
+{% block body %}
+<div class="toolbar spread">
+  <form method="get" class="toolbar">
+    <input type="search" name="q" value="{{ q }}" aria-label="搜索车辆" placeholder="编号、车牌、业务员或单位">
+    <label>销售单位<input type="search" name="sales_unit" value="{{ sales_unit }}" maxlength="60" placeholder="输入单位名称"></label>
+    <label>进货单位<input type="search" name="purchase_unit" value="{{ purchase_unit }}" maxlength="60" placeholder="输入单位名称"></label>
+    <label>车牌号<input type="search" name="plate" value="{{ plate }}" maxlength="40" placeholder="输入车牌号"></label>
+    {% include "明细筛选.html" %}
+    <button class="button">查询</button>
+  </form>
+  <div class="actions">
+    {% if can_vehicle %}<a class="primary" href="{% url 'vehicle-new' %}">新增车辆</a>{% endif %}
+    <a class="button" href="{% url 'vehicle-download' %}?{{ parameters }}">导出汇总明细</a>
+  </div>
+</div>
+<p class="muted">按装车日期筛选。每行可查看车辆业务，向右滚动可看其他车辆资料。</p>
+<section class="panel compact">
+  <div class="table-wrap"><table>
+    <thead><tr>{% for header in headers %}<th scope="col">{{ header }}</th>{% if forloop.first %}<th scope="col">操作</th>{% endif %}{% endfor %}</tr></thead>
+    <tbody>
+      {% for vehicle_id,values in rows %}
+        <tr>{% for value in values %}{% if forloop.first %}
+          <td><a class="record-link" href="{% url 'vehicle' vehicle_id %}">{{ value }}</a></td>
+          <td>{% include "车辆操作.html" with number=value %}</td>
+        {% else %}
+          <td>{% if value.isoformat %}{{ value|date:"Y-m-d" }}{% else %}{{ value|default_if_none:"—" }}{% endif %}</td>
+        {% endif %}{% endfor %}</tr>
+      {% empty %}
+        <tr><td colspan="{{ headers|length|add:1 }}" class="empty">暂无匹配的车辆业务。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "分页.html" %}
+</section>
+{% endblock %}

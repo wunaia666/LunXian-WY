@@ -1,0 +1,7 @@
+<div class="row-actions">
+  <a href="{% url 'vehicle' vehicle_id %}" aria-label="查看车辆业务 {{ number }}">查看</a>
+  {% if can_vehicle %}
+    <a href="{% url 'vehicle-edit' vehicle_id %}" aria-label="修改车辆业务 {{ number }}">修改</a>
+    <a class="danger-link" href="{% url 'vehicle-delete' vehicle_id %}" aria-label="删除车辆业务 {{ number }}">删除</a>
+  {% endif %}
+</div>

@@ -1,0 +1,8 @@
+{% load ledger_ui %}<section class="panel compact"><div class="table-wrap"><table><thead><tr><th>款项编号</th>{% if screen == "payments" %}<th>往来单位</th>{% endif %}<th>日期</th><th>方向</th><th class="number">应计（元）</th><th class="number">实结（元）</th><th class="number">未结（元）</th><th class="number">预收预付（元）</th><th>操作</th></tr></thead><tbody>
+{% for line in lines %}<tr><td>{% if line.fee.vehicle_id %}<a class="record-link" href="{% url 'vehicle' line.fee.vehicle_id %}">{{ line.fee.key }}</a>{% else %}{{ line.fee.key }}{% endif %}</td>
+{% if screen == "payments" %}<td><a href="{% url 'partner' line.fee.partner_id %}">{{ line.fee.partner }}</a></td>{% endif %}<td>{{line.fee.booked|date:"Y-m-d"}}</td><td>{{line.fee.get_direction_display}}</td><td class="number">{{line.fee.cents|money}}</td><td class="number">{{line.settled|money}}</td><td class="number">{{line.remaining|money}}</td><td class="number">{{line.advance|money}}</td><td>{% if line.fee.vehicle_id and screen != "vehicle" %}
+{% include "车辆操作.html" with vehicle_id=line.fee.vehicle_id number=line.fee.vehicle.number %}
+{% endif %}{% if can_payment %}
+<div class="row-actions"><a href="{% url 'payment-new' %}?fee={{line.fee.pk}}&amp;partner={{line.fee.partner_id}}">登记收付</a>
+{% if line.fee.kind == "opening" %}<a href="{% url 'opening-edit' line.fee.pk %}">修改期初</a>
+<a class="danger-link" href="{% url 'opening-delete' line.fee.pk %}">删除期初</a>{% endif %}</div>{% endif %}</td></tr>{% empty %}<tr><td colspan="{% if screen == 'payments' %}9{% else %}8{% endif %}" class="empty">暂无匹配的往来款项。</td></tr>{% endfor %}</tbody></table></div>{% include "分页.html" %}</section>
